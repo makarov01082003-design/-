@@ -1323,7 +1323,7 @@ window.QRGen={make:function(text){var QR=R("index"),L=R("QRErrorCorrectLevel");f
 var K='sewer_v1',mem=null,S,tab='home',locked=false,pin='',timer=null,game=null;
 function load(){try{var r=localStorage.getItem(K);if(r)return JSON.parse(r)}catch(e){}return mem}
 function save(){mem=JSON.parse(JSON.stringify(S));try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
-S=load()||{cards:[],used:[],sel:0,pin:null,hist:[],name:''};S.applied=S.applied||[];S.qrUsed=S.qrUsed||[];
+S=load()||{cards:[],used:[],sel:0,pin:null,hist:[],name:''};S.applied=S.applied||[];S.qrMade=S.qrMade||{};S.qrUsed=S.qrUsed||[];
 locked=!!S.pin;
 var $=function(s){return document.querySelector(s)};
 function money(n){return n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽'}
@@ -1338,8 +1338,9 @@ function render(){stopT();if(modal!='scan')stopCam();var a=$('#app');
  if(!S.cards.length)return a.innerHTML=onboard();
  if(locked)return a.innerHTML=lockScr();
  var v=modal?modalView():{home:home,games:games,pay:pay,set:settings}[tab]();
- a.innerHTML='<div class="main">'+v+'</div><div class="tabs">'+[['home','🏠','Главная'],['games','🎮','Игры'],['pay','💳','Платежи'],['set','⚙️','Настройки']].map(function(t){return '<button class="'+(tab==t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><span>'+t[1]+'</span>'+t[2]+'</button>'}).join('')+'</div>';
+ a.innerHTML='<div class="main">'+v+'</div><div class="tabs">'+[['home','🏠','Главная'],['pay','💳','Платежи'],['games','🎮','Игры'],['set','⚙️','Настройки']].map(function(t){return '<button class="'+(tab==t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><span>'+t[1]+'</span>'+t[2]+'</button>'}).join('')+'</div>';
  if(modal=='qrshow')drawQr($('#qrbox'),qrInfo.payload);
+ if(modal=='done'&&qrInfo.receipt)drawQr($('#rcbox'),qrInfo.receipt);
  if(modal=='scan')startCam();
  if(!modal&&tab=='games'&&game)gameInit()}
 function go(t){tab=t;game=null;modal=null;render()}
@@ -1388,6 +1389,7 @@ var SCANIC='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="
 function cardOpts(sel){return S.cards.map(function(c,i){return '<option value="'+i+'"'+(i==sel?' selected':'')+'>'+esc(c.title)+' •'+c.num.slice(-4)+' — '+money(c.bal)+'</option>'}).join('')}
 function pay(){
  var h='<div class="top"><h1 style="flex:1">Платежи</h1><button class="ib" onclick="openScan()" title="Сканировать QR-код">'+SCANIC+'</button></div>';
+ if(S.lastReceipt)h+='<button class="btn sec" style="margin-bottom:12px" onclick="openReceipt()">Показать последний чек (QR)</button>';
  h+='<div class="seg"><button class="'+(payMode=='own'?'on':'')+'" onclick="payMode=\'own\';render()">Свои карты</button><button class="'+(payMode=='num'?'on':'')+'" onclick="payMode=\'num\';render()">По номеру карты</button></div>';
  if(payMode=='own'){
   if(S.cards.length<2)return h+'<div class="box mut">Для перевода между своими картами нужно минимум две карты. Добавьте карту в настройках.</div>';
@@ -1430,12 +1432,14 @@ function openScan(){modal='scan';render()}
 function back(){return '<button class="btn sec" style="width:auto;padding:8px 14px" onclick="closeModal()">← Назад</button>'}
 function modalView(){var c=S.cards[S.sel];
  if(modal=='qrmake')return back()+'<h2>Создать QR-код</h2><p class="mut">Другой игрок отсканирует код в Sewer, и указанная сумма поступит на вашу карту •'+c.num.slice(-4)+'.</p><label class="mut">Сумма, ₽</label><input id="qa" type="number" min="1" placeholder="0"><div class="err" id="qe"></div><button class="btn" onclick="makeQr()">Создать</button>';
- if(modal=='qrshow')return back()+'<div class="center" style="padding:20px 0"><h2>QR для оплаты</h2><div id="qrbox" style="background:#fff;padding:14px;display:inline-block;border-radius:16px"></div><h1 style="margin-top:14px">'+money(qrInfo.amt)+'</h1><p class="mut">Зачисление на карту •'+qrInfo.card.slice(-4)+'<br>Код одноразовый. Работает только в Sewer.</p></div>';
+ if(modal=='qrshow')return back()+'<div class="center" style="padding:20px 0"><h2>QR для оплаты</h2><div id="qrbox" style="background:#fff;padding:14px;display:inline-block;border-radius:16px"></div><h1 style="margin-top:14px">'+money(qrInfo.amt)+'</h1><p class="mut">Зачисление на карту •'+qrInfo.card.slice(-4)+'<br>Код одноразовый. Работает только в Sewer.</p>'+(DB?'':'<p class="mut">Если платят с другого телефона, плательщик покажет вам чек-QR. Отсканируйте его кнопкой сканера на вкладке «Платежи», и деньги придут на карту.</p>')+'</div>';
  if(modal=='scan')return back()+'<h2>Сканировать QR</h2><video id="vid" playsinline muted></video><div class="err" id="se" style="margin-top:8px"></div><label class="mut" style="text-align:center;margin-top:6px">Или <u>выберите фото с QR-кодом</u><input type="file" accept="image/*" style="display:none" onchange="fileScan(this)"></label><div class="scanbar"><button class="btn" onclick="doScan()">Сканировать</button></div>';
- if(modal=='done')return '<div class="center"><div class="av big">✓</div><h2>Оплачено</h2><p class="minus" style="font-size:24px">−'+money(qrInfo.amt)+'</p><button class="btn" onclick="closeModal()">Готово</button></div>'}
+ if(modal=='got')return '<div class="center"><div class="av big">✓</div><h2>Получено</h2><p class="plus" style="font-size:24px">+'+money(qrInfo.amt)+'</p><button class="btn" onclick="closeModal()">Готово</button></div>';
+ if(modal=='done')return '<div class="center"><div class="av big">✓</div><h2>Оплачено</h2><p class="minus" style="font-size:24px">−'+money(qrInfo.amt)+'</p>'+(qrInfo.receipt?'<p class="mut">Покажите этот чек получателю: он отсканирует его в «Сканировать QR», и деньги поступят ему на карту.</p><div id="rcbox" style="background:#fff;padding:14px;display:inline-block;border-radius:16px;margin-bottom:14px"></div>':'')+'<button class="btn" onclick="closeModal()">Готово</button></div>'}
 async function makeQr(){var a=Math.round(parseFloat($('#qa').value)*100)/100;if(!(a>0)){$('#qe').textContent='Введите сумму';return}
  var c=S.cards[S.sel],n=Math.random().toString(36).slice(2,10);
  if(DB){try{await DB.doc('qrs/'+n).set({card:c.num,amt:a,ts:Date.now()})}catch(e){}}
+ S.qrMade[n]={card:c.num,amt:a};var ks=Object.keys(S.qrMade);if(ks.length>60)delete S.qrMade[ks[0]];save();
  qrInfo={payload:'SWR1.'+c.num+'.'+a+'.'+n+'.'+sig(c.num,a,n),amt:a,card:c.num};modal='qrshow';render()}
 async function startCam(){var v=$('#vid');try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=stream;await v.play()}catch(e){var er=$('#se');if(er)er.textContent='Камера недоступна. Разрешите доступ или выберите фото с QR-кодом.'}}
 function stopCam(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
@@ -1445,16 +1449,29 @@ function doScan(){var v=$('#vid'),e=$('#se');if(!window.jsQR){e.textContent='С�
  var t=decodeSrc(v,v.videoWidth,v.videoHeight);if(!t){e.textContent='QR-код не найден, наведите камеру ближе';return}handleQr(t)}
 function fileScan(inp){var f=inp.files[0];if(!f)return;if(!window.jsQR){$('#se').textContent='Сканер не загрузился';return}var im=new Image();im.onload=function(){var k=Math.min(1,1000/Math.max(im.width,im.height));var t=decodeSrc(im,Math.round(im.width*k),Math.round(im.height*k));if(!t){$('#se').textContent='QR-код на фото не найден';return}handleQr(t)};im.src=URL.createObjectURL(f)}
 async function handleQr(t){var e=$('#se');var p=String(t).split('.');
+ if(p[0]==='SWRC'&&p.length===5)return takeReceipt(p);
  if(p[0]!=='SWR1'||p.length!==5||!/^\d{16}$/.test(p[1])||sig(p[1],p[2],p[3])!==p[4]){e.textContent='Ошибка: этот QR-код создан не в Sewer';return}
  var amt=parseFloat(p[2]);if(!(amt>0)){e.textContent='Ошибка: неверная сумма в QR-коде';return}
  if(S.qrUsed.indexOf(p[3])>-1){e.textContent='Ошибка: этот QR-код уже использован';return}
+ var f=S.cards[S.sel];
+ if(f.num===p[1]){e.textContent='Это QR вашей же карты. Выберите для оплаты другую карту на главной.';return}
+ var own=S.cards.some(function(c){return c.num==p[1]});
  if(DB){try{var q=await DB.doc('qrs/'+p[3]).get();if(!q.exists){e.textContent='Ошибка: QR-код недействителен или уже использован';return}}catch(x){}}
- else if(!S.cards.some(function(c){return c.num==p[1]})){e.textContent='Ошибка: нет связи с общей базой, оплатить этот QR-код нельзя';return}
- if(S.cards[S.sel].num===p[1]){e.textContent='Это QR вашей же карты. Выберите для оплаты другую карту на главной.';return}
- var r=await sendMoney(S.sel,p[1],amt,'Оплата по QR');if(r){e.textContent='Ошибка: '+r;return}
- S.qrUsed.push(p[3]);S.qrUsed=S.qrUsed.slice(-200);save();
- if(DB){try{await DB.doc('qrs/'+p[3]).delete()}catch(x){}}
- stopCam();modal='done';qrInfo={amt:amt};render()}
+ if(DB||own){var r=await sendMoney(S.sel,p[1],amt,'Оплата по QR');if(r){e.textContent='Ошибка: '+r;return}
+  if(DB){try{await DB.doc('qrs/'+p[3]).delete()}catch(x){}}
+  if(own&&S.qrMade[p[3]])S.qrMade[p[3]].done=true;
+  qrInfo={amt:amt}}
+ else{if(amt>f.bal){e.textContent='Ошибка: Недостаточно средств';return}
+  f.bal=Math.round((f.bal-amt)*100)/100;S.hist.unshift({t:Date.now(),txt:'Оплата по QR •'+p[1].slice(-4),amt:-amt,card:f.num.slice(-4)});
+  var rc='SWRC.'+p[1]+'.'+p[2]+'.'+p[3]+'.'+sig(p[1],p[2],p[3]+'R');S.lastReceipt={payload:rc,amt:amt};qrInfo={amt:amt,receipt:rc}}
+ S.qrUsed.push(p[3]);S.qrUsed=S.qrUsed.slice(-200);save();stopCam();modal='done';render()}
+function takeReceipt(p){var e=$('#se'),a=parseFloat(p[2]);
+ if(sig(p[1],p[2],p[3]+'R')!==p[4]){e.textContent='Ошибка: этот чек создан не в Sewer';return}
+ var q=S.qrMade[p[3]];if(!q||q.card!==p[1]||q.amt!==a){e.textContent='Ошибка: этот чек не относится к вашим QR-кодам';return}
+ if(q.done){e.textContent='Ошибка: этот чек уже принят';return}
+ var c=S.cards.filter(function(x){return x.num==p[1]})[0];if(!c){e.textContent='Ошибка: карта не найдена';return}
+ q.done=true;c.bal=Math.round((c.bal+a)*100)/100;S.hist.unshift({t:Date.now(),txt:'Получено по QR',amt:a,card:c.num.slice(-4)});save();stopCam();modal='got';qrInfo={amt:a};render()}
+function openReceipt(){qrInfo={amt:S.lastReceipt.amt,receipt:S.lastReceipt.payload};modal='done';render()}
 /* settings */
 var pinMode=null,pinTmp='',pinFirst='';
 function settings(){
@@ -1470,7 +1487,7 @@ function pk(k){if(k=='⌫')pinTmp=pinTmp.slice(0,-1);else if(pinTmp.length<4)pin
   if(pinTmp===pinFirst){S.pin=hash(pinTmp);save();pinMode=null;pinTmp='';render();return}
   pinTmp='';render();$('#er').textContent='Пароли не совпали';return}render()}
 function resetAll(){var b=$('#rs');if(b.dataset.s!='1'){b.dataset.s='1';b.textContent='Нажмите ещё раз для подтверждения';return}
- S={cards:[],used:S.used,sel:0,pin:null,hist:[],name:'',applied:S.applied,qrUsed:S.qrUsed};locked=false;tab='home';save();render()}
+ S={cards:[],used:S.used,sel:0,pin:null,hist:[],name:'',applied:S.applied,qrUsed:S.qrUsed,qrMade:S.qrMade,lastReceipt:null};locked=false;tab='home';save();render()}
 render();
 ['gesturestart','gesturechange','gestureend'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()})});
 document.addEventListener('touchmove',function(e){if(e.touches.length>1)e.preventDefault()},{passive:false});
