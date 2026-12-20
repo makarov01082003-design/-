@@ -12,10 +12,8 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - name: Download QR libraries
-        run: |
-          curl -fL --retry 5 --retry-all-errors --retry-delay 3 -o www/qrcode.min.js https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js || curl -fL --retry 5 --retry-all-errors -o www/qrcode.min.js https://cdn.jsdelivr.net/gh/davidshimjs/qrcodejs@master/qrcode.min.js
-          curl -fL --retry 5 --retry-all-errors --retry-delay 3 -o www/jsQR.min.js https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js || curl -fL --retry 5 --retry-all-errors -o www/jsQR.min.js https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js
+      - name: Copy QR scanner library
+        run: cp node_modules/jsqr/dist/jsQR.js www/jsQR.min.js
       - run: npx cap add ios
       - name: Icon and permissions
         run: |
