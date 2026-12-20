@@ -1,0 +1,8 @@
+{
+  "appId": "com.sewer.game",
+  "appName": "Sewer",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never"
+  }
+}
