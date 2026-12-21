@@ -1366,7 +1366,7 @@ function nextCard(){S.sel=(S.sel+1)%S.cards.length;save();render()}
 function esc(s){return String(s).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
 /* work: virtual coin mining (no real money, no device load beyond UI timer) */
 var mineTick=null,MINE_CAP=3600000;
-function coinsNow(){var m=S.mine||{on:false},c=S.coins||0;if(m.on)c+=Math.floor(Math.min(Date.now()-m.t0,MINE_CAP)/10000);return c}
+function coinsNow(){var m=S.mine||{on:false},c=S.coins||0;if(m.on)c+=Math.floor(Math.min(Date.now()-m.t0,MINE_CAP)*20/10000);return c}
 function startMine(){S.mine={on:true,t0:Date.now()};save();render()}
 function stopMine(){S.coins=coinsNow();S.mine={on:false};save();render()}
 function stopTick(){if(mineTick){clearInterval(mineTick);mineTick=null}}
@@ -1375,7 +1375,7 @@ function work(){
  var m=S.mine||{on:false};
  if(m.on&&Date.now()-m.t0>=MINE_CAP){S.coins=coinsNow();S.mine={on:false};save();m={on:false}}
  var h='<h1>Работа</h1><p class="mut">Майнинг виртуальных монет Sewer. Монеты не зачисляются на карту и не переводятся в рубли.</p>';
- h+='<div class="box center"><div class="mut">Баланс монет</div><div id="mc" style="font-size:44px;font-weight:700">'+coinsNow()+'</div><div class="mut">'+(m.on?'Майнер работает: 1 монета каждые 10 секунд, сессия до 1 часа':'Майнер выключен')+'</div></div>';
+ h+='<div class="box center"><div class="mut">Баланс монет</div><div id="mc" style="font-size:44px;font-weight:700">'+coinsNow()+'</div><div class="mut">'+(m.on?'Майнер работает: 20 монет каждые 10 секунд, сессия до 1 часа':'Майнер выключен')+'</div></div>';
  h+=m.on?'<button class="btn" onclick="stopMine()">Остановить</button>':'<button class="btn" onclick="startMine()">Запустить майнер</button>';
  return h;
 }
