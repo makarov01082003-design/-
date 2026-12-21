@@ -1342,7 +1342,7 @@ function render(){stopT();if(modal!='scan')stopCam();var a=$('#app');
  if(modal=='qrshow')drawQr($('#qrbox'),qrInfo.payload);
  if(modal=='done'&&qrInfo.receipt)drawQr($('#rcbox'),qrInfo.receipt);
  if(modal=='scan')startCam();
- if(!modal&&tab=='work')startTick()}
+ if(S.mine&&S.mine.on)startTick()}
 function go(t){tab=t;game=null;modal=null;render()}
 /* onboarding */
 function onboard(){return '<div class="main center"><div class="av big">S</div><h1 style="margin-top:16px">Sewer</h1><div style="text-align:left;margin-top:24px"><label class="mut">Как вас зовут?</label><input id="nm" placeholder="Имя" maxlength="20"><label class="mut">Название карты</label><input id="ct" value="Sewer Card" maxlength="20"></div><button class="btn" onclick="first()">Выпустить карту</button></div>'}
@@ -1364,18 +1364,17 @@ function home(){var c=S.cards[S.sel],tot=S.cards.reduce(function(s,x){return s+x
  return h}
 function nextCard(){S.sel=(S.sel+1)%S.cards.length;save();render()}
 function esc(s){return String(s).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
-/* work: virtual coin mining (no real money, no device load beyond UI timer) */
-var mineTick=null,MINE_CAP=3600000;
-function coinsNow(){var m=S.mine||{on:false},c=S.coins||0;if(m.on)c+=Math.floor(Math.min(Date.now()-m.t0,MINE_CAP)*20/10000);return c}
-function startMine(){S.mine={on:true,t0:Date.now()};save();render()}
-function stopMine(){S.coins=coinsNow();S.mine={on:false};save();render()}
+/* work: virtual coin mining, credited at once to the in-app card (game money) */
+var mineTick=null,MINE_CAP=3600000,COIN_RATE=1;
+function mineTotal(){var m=S.mine||{on:false};return m.on?Math.floor(Math.min(Date.now()-m.t0,MINE_CAP)*20/10000):(m.paid||0)}
+function settle(){var m=S.mine;if(!m||!m.on)return;var d=mineTotal()-(m.paid||0);if(d>0){var c=S.cards[S.sel];if(c)c.bal=Math.round((c.bal+d*COIN_RATE)*100)/100;m.paid=(m.paid||0)+d;save()}}
 function stopTick(){if(mineTick){clearInterval(mineTick);mineTick=null}}
-function startTick(){stopTick();if(S.mine&&S.mine.on){mineTick=setInterval(function(){var e=document.getElementById('mc');if(!e){stopTick();return}e.textContent=coinsNow()},1000)}}
+function startTick(){stopTick();settle();if(S.mine&&S.mine.on){mineTick=setInterval(function(){if(Date.now()-S.mine.t0>=MINE_CAP){stopMine();return}settle();var e=document.getElementById('mc');if(e)e.textContent=S.mine.paid||0},1000)}}
+function startMine(){S.mine={on:true,t0:Date.now(),paid:0};save();startTick();render()}
+function stopMine(){settle();var m=S.mine||{};var n=m.paid||0;if(n>0&&S.cards[S.sel]){S.hist.unshift({t:Date.now(),txt:'Майнинг: '+n+' монет',amt:Math.round(n*COIN_RATE*100)/100,card:S.cards[S.sel].num.slice(-4)});S.hist=S.hist.slice(0,60)}S.coins=(S.coins||0)+n;S.mine={on:false,paid:0};save();stopTick();render()}
 function work(){
  var m=S.mine||{on:false};
- if(m.on&&Date.now()-m.t0>=MINE_CAP){S.coins=coinsNow();S.mine={on:false};save();m={on:false}}
- var h='<h1>Работа</h1><p class="mut">Майнинг виртуальных монет Sewer. Монеты не зачисляются на карту и не переводятся в рубли.</p>';
- h+='<div class="box center"><div class="mut">Баланс монет</div><div id="mc" style="font-size:44px;font-weight:700">'+coinsNow()+'</div><div class="mut">'+(m.on?'Майнер работает: 20 монет каждые 10 секунд, сессия до 1 часа':'Майнер выключен')+'</div></div>';
+ var h='<div class="box center"><div class="mut">Намайнено за сессию</div><div id="mc" style="font-size:44px;font-weight:700">'+(m.paid||0)+'</div><div class="mut">'+(m.on?'20 монет каждые 10 секунд, 1 монета = 1 ₽ на карту':'Всего намайнено: '+(S.coins||0)+' монет')+'</div></div>';
  h+=m.on?'<button class="btn" onclick="stopMine()">Остановить</button>':'<button class="btn" onclick="startMine()">Запустить майнер</button>';
  return h;
 }
