@@ -1319,6 +1319,12 @@ module.exports = QRCode;
 window.QRGen={make:function(text){var QR=R("index"),L=R("QRErrorCorrectLevel");for(var t=1;t<=40;t++){try{var q=new QR(t,L.M);q.addData(text);q.make();var n=q.getModuleCount(),m=[];for(var r=0;r<n;r++){m.push([]);for(var c=0;c<n;c++)m[r].push(q.isDark(r,c))}return m}catch(e){}}throw new Error("too long")}}})();
 </script>
 <script src="jsQR.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* Общая база Sewer. Вставьте конфиг из Firebase Console (один и тот же проект в банке и терминале). */
+var FB_CONFIG={apiKey:"",authDomain:"",projectId:"",appId:""};
+</script>
 <script>
 var K='sewer_v1',mem=null,S,tab='home',locked=false,pin='',timer=null,game=null;
 function load(){try{var r=localStorage.getItem(K);if(r)return JSON.parse(r)}catch(e){}return mem}
@@ -1393,12 +1399,12 @@ function fmtIn(el){var d=el.value.replace(/\D/g,'').slice(0,16);el.value=d.repla
 async function doPayOwn(){var f=+$('#pf').value,t=+$('#pt').value,a=parseFloat($('#pa').value);var r=await sendMoney(f,S.cards[t].num,a);if(r){$('#pe').textContent=r;return}tab='home';render()}
 async function doPayNum(){var f=+$('#pf').value,n=$('#pn').value.replace(/\D/g,''),a=parseFloat($('#pa').value),e=$('#pe');if(n.length!=16){e.textContent='Введите 16 цифр номера карты';return}
  var b=$('.btn');b.disabled=true;var r=await sendMoney(f,n,a);b.disabled=false;if(r){e.textContent=r;return}S.hist[0].txt='Перевод игроку •'+n.slice(-4);save();toast('Перевод отправлен');tab='home';render()}
-async function sendMoney(fi,num,amt,txt){var f=S.cards[fi];amt=Math.round(amt*100)/100;
+async function sendMoney(fi,num,amt,txt,qr){var f=S.cards[fi];amt=Math.round(amt*100)/100;
  if(!(amt>0))return 'Введите сумму';if(amt>f.bal)return 'Недостаточно средств';
  var ti=S.cards.findIndex(function(c){return c.num==num});if(ti==fi)return 'Нельзя переводить на ту же карту';
  if(ti<0){if(!DB)return 'Переводы другим игрокам недоступны: нет подключения к общей базе';
   try{var q=await DB.doc('cards/'+num).get();if(!q.exists)return 'Карта с таким номером не найдена'}catch(e){return 'Не удалось проверить карту'}
-  try{await DB.collection('transfers').add({to:num,amt:amt,from4:f.num.slice(-4),ts:Date.now()})}catch(e){return 'Ошибка отправки, попробуйте позже'}}
+  try{await DB.collection('transfers').add({to:num,amt:amt,from4:f.num.slice(-4),ts:Date.now(),qr:qr||null})}catch(e){return 'Ошибка отправки, попробуйте позже'}}
  else{S.cards[ti].bal=Math.round((S.cards[ti].bal+amt)*100)/100;S.hist.unshift({t:Date.now(),txt:'Перевод с •'+f.num.slice(-4),amt:amt,card:num.slice(-4)})}
  f.bal=Math.round((f.bal-amt)*100)/100;
  S.hist.unshift({t:Date.now(),txt:txt||('Перевод на •'+num.slice(-4)),amt:-amt,card:f.num.slice(-4)});save();return null}
@@ -1406,7 +1412,7 @@ async function sendMoney(fi,num,amt,txt){var f=S.cards[fi];amt=Math.round(amt*10
 var DB=null,subs=[],modal=null,payMode='own',stream=null,qrInfo=null,SALT='sewer-qr-2026';
 function sig(c,a,n){return hash(SALT+c+a+n)+'-'+hash(n+a+c+'6202-rwes')}
 function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},3500)}
-async function dbInit(){try{if(typeof claude==='undefined')return;var d=await claude.use('db');if(!d)return;DB=d}catch(e){return}
+async function dbInit(){try{if(window.firebase&&FB_CONFIG.projectId){firebase.initializeApp(FB_CONFIG);DB=firebase.firestore()}else{if(typeof claude==='undefined')return;var d=await claude.use('db');if(!d)return;DB=d}}catch(e){return}
  for(var i=0;i<S.cards.length;i++)await regCard(S.cards[i]);subAll();render_if_pay()}
 function render_if_pay(){if(!locked&&!modal&&!game&&tab=='pay')render()}
 async function regCard(c){try{var r=DB.doc('cards/'+c.num);var q=await r.get();if(!q.exists)await r.set({ts:Date.now()})}catch(e){}}
@@ -1463,7 +1469,7 @@ async function handleQr(t){var e=$('#se');var p=String(t).split('.');
 var pendingQr=null;
 async function execQr(){var p=pendingQr.p,amt=pendingQr.amt,e=$('#qe2'),f=S.cards[S.sel];
  var own=S.cards.some(function(c){return c.num==p[1]});
- if(DB||own){var r=await sendMoney(S.sel,p[1],amt,'Оплата по QR');if(r){e.textContent='Ошибка: '+r;return}
+ if(DB||own){var r=await sendMoney(S.sel,p[1],amt,'Оплата по QR',p[3]);if(r){e.textContent='Ошибка: '+r;return}
   if(DB){try{await DB.doc('qrs/'+p[3]).delete()}catch(x){}}
   if(own&&S.qrMade[p[3]])S.qrMade[p[3]].done=true;
   qrInfo={amt:amt}}
