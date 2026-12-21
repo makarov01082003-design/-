@@ -1425,6 +1425,14 @@ function openQrMake(){modal='qrmake';render()}
 function openScan(){modal='scan';render()}
 function back(){return '<button class="btn sec" style="width:auto;padding:8px 14px" onclick="closeModal()">← Назад</button>'}
 function modalView(){var c=S.cards[S.sel];
+ if(modal=='qrconfirm'){var q=pendingQr,p=q.p,f=S.cards[S.sel];var own=S.cards.some(function(c){return c.num==p[1]});
+ return back()+'<div class="center" style="padding:10px 0"><p class="mut">Перевод</p><h1>'+money(q.amt)+'</h1></div>'
+ +'<div class="box"><div class="row"><span class="mut">Получатель</span><span>'+(own?'Ваша карта':'Карта Sewer')+' •'+p[1].slice(-4)+'</span></div>'
+ +'<div class="row" style="margin-top:12px"><span class="mut">Списание с</span><span>•'+f.num.slice(-4)+' · '+money(f.bal)+'</span></div>'
+ +'<div class="row" style="margin-top:12px"><span class="mut">Комиссия</span><span>0 ₽</span></div></div>'
+ +'<p id="qe2" class="mut" style="color:var(--red);min-height:18px"></p>'
+ +'<button class="btn" onclick="execQr()">Перевести '+money(q.amt)+'</button>'
+ +'<button class="btn sec" style="margin-top:10px" onclick="cancelQr()">Отмена</button>';}
  if(modal=='qrmake')return back()+'<h2>Создать QR-код</h2><p class="mut">Другой игрок отсканирует код в Sewer, и указанная сумма поступит на вашу карту •'+c.num.slice(-4)+'.</p><label class="mut">Сумма, ₽</label><input id="qa" type="number" min="1" placeholder="0"><div class="err" id="qe"></div><button class="btn" onclick="makeQr()">Создать</button>';
  if(modal=='qrshow')return back()+'<div class="center" style="padding:20px 0"><h2>QR для оплаты</h2><div id="qrbox" style="background:#fff;padding:14px;display:inline-block;border-radius:16px"></div><h1 style="margin-top:14px">'+money(qrInfo.amt)+'</h1><p class="mut">Зачисление на карту •'+qrInfo.card.slice(-4)+'<br>Код одноразовый. Работает только в Sewer.</p>'+(DB?'':'<p class="mut">Если платят с другого телефона, плательщик покажет вам чек-QR. Отсканируйте его кнопкой сканера на вкладке «Платежи», и деньги придут на карту.</p>')+'</div>';
  if(modal=='scan')return back()+'<h2>Сканировать QR</h2><video id="vid" playsinline muted></video><div class="err" id="se" style="margin-top:8px"></div><label class="mut" style="text-align:center;margin-top:6px">Или <u>выберите фото с QR-кодом</u><input type="file" accept="image/*" style="display:none" onchange="fileScan(this)"></label><div class="scanbar"><button class="btn" onclick="doScan()">Сканировать</button></div>';
@@ -1451,6 +1459,10 @@ async function handleQr(t){var e=$('#se');var p=String(t).split('.');
  if(f.num===p[1]){e.textContent='Это QR вашей же карты. Выберите для оплаты другую карту на главной.';return}
  var own=S.cards.some(function(c){return c.num==p[1]});
  if(DB){try{var q=await DB.doc('qrs/'+p[3]).get();if(!q.exists){e.textContent='Ошибка: QR-код недействителен или уже использован';return}}catch(x){}}
+ pendingQr={p:p,amt:amt};stopCam();modal='qrconfirm';render()}
+var pendingQr=null;
+async function execQr(){var p=pendingQr.p,amt=pendingQr.amt,e=$('#qe2'),f=S.cards[S.sel];
+ var own=S.cards.some(function(c){return c.num==p[1]});
  if(DB||own){var r=await sendMoney(S.sel,p[1],amt,'Оплата по QR');if(r){e.textContent='Ошибка: '+r;return}
   if(DB){try{await DB.doc('qrs/'+p[3]).delete()}catch(x){}}
   if(own&&S.qrMade[p[3]])S.qrMade[p[3]].done=true;
@@ -1458,7 +1470,8 @@ async function handleQr(t){var e=$('#se');var p=String(t).split('.');
  else{if(amt>f.bal){e.textContent='Ошибка: Недостаточно средств';return}
   f.bal=Math.round((f.bal-amt)*100)/100;S.hist.unshift({t:Date.now(),txt:'Оплата по QR •'+p[1].slice(-4),amt:-amt,card:f.num.slice(-4)});
   var rc='SWRC.'+p[1]+'.'+p[2]+'.'+p[3]+'.'+sig(p[1],p[2],p[3]+'R');S.lastReceipt={payload:rc,amt:amt};qrInfo={amt:amt,receipt:rc}}
- S.qrUsed.push(p[3]);S.qrUsed=S.qrUsed.slice(-200);save();stopCam();modal='done';render()}
+ S.qrUsed.push(p[3]);S.qrUsed=S.qrUsed.slice(-200);save();pendingQr=null;modal='done';render()}
+function cancelQr(){pendingQr=null;modal=null;render()}
 function takeReceipt(p){var e=$('#se'),a=parseFloat(p[2]);
  if(sig(p[1],p[2],p[3]+'R')!==p[4]){e.textContent='Ошибка: этот чек создан не в Sewer';return}
  var q=S.qrMade[p[3]];if(!q||q.card!==p[1]||q.amt!==a){e.textContent='Ошибка: этот чек не относится к вашим QR-кодам';return}
