@@ -1337,12 +1337,12 @@ function stopT(){if(timer){clearInterval(timer);timer=null}}
 function render(){stopT();if(modal!='scan')stopCam();var a=$('#app');
  if(!S.cards.length)return a.innerHTML=onboard();
  if(locked)return a.innerHTML=lockScr();
- var v=modal?modalView():{home:home,games:games,pay:pay,set:settings}[tab]();
- a.innerHTML='<div class="main">'+v+'</div><div class="tabs">'+[['home','🏠','Главная'],['pay','💳','Платежи'],['games','🎮','Игры'],['set','⚙️','Настройки']].map(function(t){return '<button class="'+(tab==t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><span>'+t[1]+'</span>'+t[2]+'</button>'}).join('')+'</div>';
+ var v=modal?modalView():{home:home,work:work,pay:pay,set:settings}[tab]();
+ a.innerHTML='<div class="main">'+v+'</div><div class="tabs">'+[['home','🏠','Главная'],['pay','💳','Платежи'],['work','⛏️','Работа'],['set','⚙️','Настройки']].map(function(t){return '<button class="'+(tab==t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><span>'+t[1]+'</span>'+t[2]+'</button>'}).join('')+'</div>';
  if(modal=='qrshow')drawQr($('#qrbox'),qrInfo.payload);
  if(modal=='done'&&qrInfo.receipt)drawQr($('#rcbox'),qrInfo.receipt);
  if(modal=='scan')startCam();
- if(!modal&&tab=='games'&&game)gameInit()}
+ if(!modal&&tab=='work')startTick()}
 function go(t){tab=t;game=null;modal=null;render()}
 /* onboarding */
 function onboard(){return '<div class="main center"><div class="av big">S</div><h1 style="margin-top:16px">Sewer</h1><div style="text-align:left;margin-top:24px"><label class="mut">Как вас зовут?</label><input id="nm" placeholder="Имя" maxlength="20"><label class="mut">Название карты</label><input id="ct" value="Sewer Card" maxlength="20"></div><button class="btn" onclick="first()">Выпустить карту</button></div>'}
@@ -1359,31 +1359,26 @@ function home(){var c=S.cards[S.sel],tot=S.cards.reduce(function(s,x){return s+x
  h+='<p class="mut" style="text-align:center">Карта '+(S.sel+1)+' из '+S.cards.length+(S.cards.length>1?' · нажмите на карту, чтобы переключить':'')+'</p>';
  h+='<h2>История</h2>';
  var hh=S.hist.filter(function(x){return true}).slice(0,15);
- if(!hh.length)h+='<div class="box mut">Операций пока нет. Сыграйте в мини-игру!</div>';
+ if(!hh.length)h+='<div class="box mut">Операций пока нет.</div>';
  hh.forEach(function(x){var d=new Date(x.t);h+='<div class="box row"><div><div>'+esc(x.txt)+'</div><div class="mut">•'+x.card+' · '+d.toLocaleDateString('ru-RU')+' '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</div></div><div class="'+(x.amt>=0?'plus':'minus')+'">'+(x.amt>=0?'+':'')+money(x.amt)+'</div></div>'});
  return h}
 function nextCard(){S.sel=(S.sel+1)%S.cards.length;save();render()}
 function esc(s){return String(s).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
-/* games */
-function games(){
- if(!game)return '<h1>Мини-игры</h1><p class="mut">Выигрыш зачисляется на карту •'+S.cards[S.sel].num.slice(-4)+'</p><div class="game">'+[['tap','👆','Тап-майнер','30 секунд, 1 ₽ за тап'],['guess','🎯','Угадай число','От 1 до 10, до 100 ₽'],['math','🧮','Быстрый счёт','5 примеров, 20 ₽ за верный']].map(function(g){return '<div class="box g" onclick="startG(\''+g[0]+'\')"><div class="ic">'+g[1]+'</div><div><b>'+g[2]+'</b><div class="mut">'+g[3]+'</div></div></div>'}).join('')+'</div>';
- return '<button class="btn sec" style="width:auto;padding:8px 14px" onclick="go(\'games\')">← Назад</button><div id="gb"></div>'}
-function startG(t){game={t:t};render()}
-function gameInit(){var g=game,b=$('#gb');
- if(g.t=='tap'){g.n=0;g.left=30;g.on=false;b.innerHTML='<h2>Тап-майнер</h2><div class="center" style="padding:10px"><div id="tm" style="font-size:28px;font-weight:700">30</div><button class="tap" id="tb" onclick="tapG()">ТАП!</button><div id="tc" class="mut">Нажмите, чтобы начать</div></div>'}
- if(g.t=='guess'){g.sec=1+rnd(10);g.tr=3;b.innerHTML='<h2>Угадай число</h2><p class="mut">Загадано число от 1 до 10. Попыток: <span id="tr">3</span>. Награда: 100 / 50 / 25 ₽.</p><input id="gi" type="number" min="1" max="10" placeholder="Ваше число"><button class="btn" onclick="guessG()">Проверить</button><p id="gm" class="err"></p>'}
- if(g.t=='math'){g.i=0;g.ok=0;mathQ()}}
-function tapG(){var g=game;if(!g.on){g.on=true;timer=setInterval(function(){g.left--;$('#tm').textContent=g.left;if(g.left<=0){stopT();endTap()}},1000)}g.n++;$('#tc').textContent='Тапов: '+g.n}
-function endTap(){var g=game,n=g.n;if(n>0)add(n,'Игра «Тап-майнер»');$('#gb').innerHTML='<div class="center"><h2>Время вышло!</h2><p>Тапов: '+n+'<br><b class="plus">+'+money(n)+'</b></p><button class="btn" onclick="startG(\'tap\')">Ещё раз</button></div>'}
-function guessG(){var g=game,v=parseInt($('#gi').value);if(!(v>=1&&v<=10)){$('#gm').textContent='Введите число от 1 до 10';return}
- g.tr--;$('#tr').textContent=g.tr;
- if(v==g.sec){var p=[25,50,100][g.tr];add(p,'Игра «Угадай число»');$('#gb').innerHTML='<div class="center"><h2>Верно! 🎉</h2><p class="plus"><b>+'+money(p)+'</b></p><button class="btn" onclick="startG(\'guess\')">Ещё раз</button></div>';return}
- if(g.tr==0){$('#gb').innerHTML='<div class="center"><h2>Не угадали</h2><p>Было число '+g.sec+'</p><button class="btn" onclick="startG(\'guess\')">Ещё раз</button></div>';return}
- $('#gm').textContent=v<g.sec?'Больше!':'Меньше!';$('#gi').value=''}
-function mathQ(){var g=game;if(g.i>=5){var p=g.ok*20;if(p>0)add(p,'Игра «Быстрый счёт»');$('#gb').innerHTML='<div class="center"><h2>Готово!</h2><p>Верно: '+g.ok+' из 5<br><b class="plus">+'+money(p)+'</b></p><button class="btn" onclick="startG(\'math\')">Ещё раз</button></div>';return}
- var a=2+rnd(12),b=2+rnd(12),op=['+','−','×'][rnd(3)];g.ans=op=='+'?a+b:op=='−'?a-b:a*b;g.q=a+' '+op+' '+b;
- $('#gb').innerHTML='<h2>Быстрый счёт '+(g.i+1)+'/5</h2><div class="box center" style="font-size:34px;font-weight:700">'+g.q+' = ?</div><input id="mi" type="number" placeholder="Ответ"><button class="btn" onclick="mathA()">Ответить</button>'}
-function mathA(){var g=game,v=parseInt($('#mi').value);if(isNaN(v))return;if(v===g.ans)g.ok++;g.i++;mathQ()}
+/* work: virtual coin mining (no real money, no device load beyond UI timer) */
+var mineTick=null,MINE_CAP=3600000;
+function coinsNow(){var m=S.mine||{on:false},c=S.coins||0;if(m.on)c+=Math.floor(Math.min(Date.now()-m.t0,MINE_CAP)/10000);return c}
+function startMine(){S.mine={on:true,t0:Date.now()};save();render()}
+function stopMine(){S.coins=coinsNow();S.mine={on:false};save();render()}
+function stopTick(){if(mineTick){clearInterval(mineTick);mineTick=null}}
+function startTick(){stopTick();if(S.mine&&S.mine.on){mineTick=setInterval(function(){var e=document.getElementById('mc');if(!e){stopTick();return}e.textContent=coinsNow()},1000)}}
+function work(){
+ var m=S.mine||{on:false};
+ if(m.on&&Date.now()-m.t0>=MINE_CAP){S.coins=coinsNow();S.mine={on:false};save();m={on:false}}
+ var h='<h1>Работа</h1><p class="mut">Майнинг виртуальных монет Sewer. Монеты не зачисляются на карту и не переводятся в рубли.</p>';
+ h+='<div class="box center"><div class="mut">Баланс монет</div><div id="mc" style="font-size:44px;font-weight:700">'+coinsNow()+'</div><div class="mut">'+(m.on?'Майнер работает: 1 монета каждые 10 секунд, сессия до 1 часа':'Майнер выключен')+'</div></div>';
+ h+=m.on?'<button class="btn" onclick="stopMine()">Остановить</button>':'<button class="btn" onclick="startMine()">Запустить майнер</button>';
+ return h;
+}
 /* pay */
 var SCANIC='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>';
 function cardOpts(sel){return S.cards.map(function(c,i){return '<option value="'+i+'"'+(i==sel?' selected':'')+'>'+esc(c.title)+' •'+c.num.slice(-4)+' — '+money(c.bal)+'</option>'}).join('')}
