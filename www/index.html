@@ -1347,6 +1347,7 @@ function render(){stopT();if(modal!='scan')stopCam();var a=$('#app');
  a.innerHTML='<div class="main">'+v+'</div><div class="tabs">'+[['home','🏠','Главная'],['pay','💳','Платежи'],['work','⛏️','Работа'],['set','⚙️','Настройки']].map(function(t){return '<button class="'+(tab==t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><span>'+t[1]+'</span>'+t[2]+'</button>'}).join('')+'</div>';
  if(modal=='qrshow')drawQr($('#qrbox'),qrInfo.payload);
  if(modal=='done'&&qrInfo.receipt)drawQr($('#rcbox'),qrInfo.receipt);
+ if(modal=='rcpt'&&S.receipts&&S.receipts[rcptIdx]&&S.receipts[rcptIdx].qr)drawQr($('#rcbox'),S.receipts[rcptIdx].qr);
  if(modal=='scan')startCam();
  if(S.mine&&S.mine.on)startTick()}
 function go(t){tab=t;game=null;modal=null;render()}
@@ -1406,7 +1407,7 @@ function work(){
 /* pay */
 var SCANIC='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>';
 function cardOpts(sel){return S.cards.map(function(c,i){return '<option value="'+i+'"'+(i==sel?' selected':'')+'>'+esc(c.title)+' •'+c.num.slice(-4)+' — '+money(c.bal)+'</option>'}).join('')}
-function pay(){
+function payForms(){
  var h='<div class="top"><h1 style="flex:1">Платежи</h1><button class="ib" onclick="openScan()" title="Сканировать QR-код">'+SCANIC+'</button></div>';
  if(S.lastReceipt)h+='<button class="btn sec" style="margin-bottom:12px" onclick="openReceipt()">Показать последний чек (QR)</button>';
  h+='<div class="seg"><button class="'+(payMode=='own'?'on':'')+'" onclick="payMode=\'own\';render()">Свои карты</button><button class="'+(payMode=='num'?'on':'')+'" onclick="payMode=\'num\';render()">По номеру карты</button></div>';
@@ -1414,10 +1415,21 @@ function pay(){
   if(S.cards.length<2)return h+'<div class="box mut">Для перевода между своими картами нужно минимум две карты. Добавьте карту в настройках.</div>';
   return h+'<label class="mut">С карты</label><select id="pf">'+cardOpts(S.sel)+'</select><label class="mut">На карту</label><select id="pt">'+cardOpts(S.sel==0?1:0)+'</select><label class="mut">Сумма, ₽</label><input id="pa" type="number" min="1" placeholder="0"><div class="err" id="pe"></div><button class="btn" onclick="doPayOwn()">Перевести</button>'}
  return h+'<label class="mut">Списать с карты</label><select id="pf">'+cardOpts(S.sel)+'</select><label class="mut">Номер карты получателя</label><input id="pn" inputmode="numeric" placeholder="7777 0000 0000 0000" oninput="fmtIn(this)"><label class="mut">Сумма, ₽</label><input id="pa" type="number" min="1" placeholder="0"><div class="err" id="pe"></div><button class="btn" onclick="doPayNum()">Перевести игроку</button>'+(DB?'':'<p class="note">Переводы другим игрокам работают, когда приложение открыто по ссылке из claude.ai под вашим аккаунтом (общая база подключена).</p>')}
+function pay(){return payForms()+receiptsBlock()}
+function receiptsBlock(){
+ var h='<h2>Чеки</h2>';
+ var rs=S.receipts||[];
+ if(!rs.length)h+='<div class="box mut">Чеков пока нет.</div>';
+ rs.slice(0,50).forEach(function(r,i){var d=new Date(r.t);h+='<div class="box row" style="cursor:pointer" onclick="openRcpt('+i+')"><div><div>'+esc(r.title)+'</div><div class="mut">•'+r.card+' · '+d.toLocaleDateString('ru-RU')+' '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</div></div><div class="'+(r.amt<0?'minus':'plus')+'">'+(r.amt<0?'−':'+')+money(Math.abs(r.amt))+'</div></div>'});
+ return h;
+}
 function fmtIn(el){var d=el.value.replace(/\D/g,'').slice(0,16);el.value=d.replace(/(.{4})/g,'$1 ').trim()}
 async function doPayOwn(){var f=+$('#pf').value,t=+$('#pt').value,a=parseFloat($('#pa').value);var r=await sendMoney(f,S.cards[t].num,a);if(r){$('#pe').textContent=r;return}tab='home';render()}
 async function doPayNum(){var f=+$('#pf').value,n=$('#pn').value.replace(/\D/g,''),a=parseFloat($('#pa').value),e=$('#pe');if(n.length!=16){e.textContent='Введите 16 цифр номера карты';return}
  var b=$('.btn');b.disabled=true;var r=await sendMoney(f,n,a);b.disabled=false;if(r){e.textContent=r;return}S.hist[0].txt='Перевод игроку •'+n.slice(-4);save();toast('Перевод отправлен');tab='home';render()}
+var rcptIdx=0;
+function addReceipt(o){S.receipts=S.receipts||[];S.receipts.unshift(Object.assign({t:Date.now()},o));S.receipts=S.receipts.slice(0,200)}
+function openRcpt(i){rcptIdx=i;modal='rcpt';render()}
 async function sendMoney(fi,num,amt,txt,qr){var f=S.cards[fi];amt=Math.round(amt*100)/100;
  if(!(amt>0))return 'Введите сумму';if(amt>f.bal)return 'Недостаточно средств';
  var ti=S.cards.findIndex(function(c){return c.num==num});if(ti==fi)return 'Нельзя переводить на ту же карту';
@@ -1426,7 +1438,7 @@ async function sendMoney(fi,num,amt,txt,qr){var f=S.cards[fi];amt=Math.round(amt
   try{await DB.collection('transfers').add({to:num,amt:amt,from4:f.num.slice(-4),ts:Date.now(),qr:qr||null})}catch(e){return 'Ошибка отправки, попробуйте позже'}}
  else{S.cards[ti].bal=Math.round((S.cards[ti].bal+amt)*100)/100;S.hist.unshift({t:Date.now(),txt:'Перевод с •'+f.num.slice(-4),amt:amt,card:num.slice(-4)})}
  f.bal=Math.round((f.bal-amt)*100)/100;
- S.hist.unshift({t:Date.now(),txt:txt||('Перевод на •'+num.slice(-4)),amt:-amt,card:f.num.slice(-4)});save();return null}
+ addReceipt({title:qr?'Оплата по QR':(ti<0?'Перевод игроку':'Перевод между своими картами'),amt:-amt,card:f.num.slice(-4),to:num.slice(-4)});S.hist.unshift({t:Date.now(),txt:txt||('Перевод на •'+num.slice(-4)),amt:-amt,card:f.num.slice(-4)});save();return null}
 /* shared db */
 var DB=null,subs=[],modal=null,payMode='own',stream=null,qrInfo=null,SALT='sewer-qr-2026';
 function sig(c,a,n){return hash(SALT+c+a+n)+'-'+hash(n+a+c+'6202-rwes')}
@@ -1441,7 +1453,7 @@ function recv(doc){var d=doc.data();if(!d)return;
  if(S.applied.indexOf(doc.id)>-1){try{DB.doc('transfers/'+doc.id).delete()}catch(e){}return}
  var c=S.cards.filter(function(x){return x.num==d.to})[0];var a=Number(d.amt)||0;if(!c||a<=0)return;
  S.applied.push(doc.id);S.applied=S.applied.slice(-200);c.bal=Math.round((c.bal+a)*100)/100;
- S.hist.unshift({t:Date.now(),txt:'Перевод от игрока •'+String(d.from4||'????').slice(0,4),amt:a,card:c.num.slice(-4)});save();
+ addReceipt({title:'Перевод от игрока',amt:a,card:c.num.slice(-4),from:String(d.from4||'????').slice(0,4)});S.hist.unshift({t:Date.now(),txt:'Перевод от игрока •'+String(d.from4||'????').slice(0,4),amt:a,card:c.num.slice(-4)});save();
  try{DB.doc('transfers/'+doc.id).delete()}catch(e){}
  toast('Получено '+money(a));if(!locked&&!game&&!modal&&tab=='home')render()}
 /* QR */
@@ -1450,7 +1462,15 @@ function openQrMake(){modal='qrmake';render()}
 function openScan(){modal='scan';render()}
 function back(){return '<button class="btn sec" style="width:auto;padding:8px 14px" onclick="closeModal()">← Назад</button>'}
 function modalView(){var c=S.cards[S.sel];
- if(modal=='qrconfirm'){var q=pendingQr,p=q.p,f=S.cards[S.sel];var own=S.cards.some(function(c){return c.num==p[1]});
+ if(modal=='rcpt'){var r=(S.receipts||[])[rcptIdx];if(!r){modal=null;return pay()}var d=new Date(r.t);
+ return back()+'<div class="center" style="padding:10px 0"><p class="mut">'+esc(r.title)+'</p><h1>'+(r.amt<0?'−':'+')+money(Math.abs(r.amt))+'</h1></div>'
+ +'<div class="box"><div class="row"><span class="mut">Дата</span><span>'+d.toLocaleDateString('ru-RU')+' '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</span></div>'
+ +'<div class="row" style="margin-top:12px"><span class="mut">Карта</span><span>•'+r.card+'</span></div>'
+ +(r.to?'<div class="row" style="margin-top:12px"><span class="mut">Получатель</span><span>•'+r.to+'</span></div>':'')
+ +(r.from?'<div class="row" style="margin-top:12px"><span class="mut">Отправитель</span><span>•'+r.from+'</span></div>':'')
+ +'<div class="row" style="margin-top:12px"><span class="mut">Комиссия</span><span>0 ₽</span></div></div>'
+ +(r.qr?'<div style="text-align:center;margin-top:14px"><p class="mut">QR-чек для получателя</p><div id="rcbox" style="background:#fff;padding:14px;display:inline-block;border-radius:16px"></div></div>':'');}
+if(modal=='qrconfirm'){var q=pendingQr,p=q.p,f=S.cards[S.sel];var own=S.cards.some(function(c){return c.num==p[1]});
  return back()+'<div class="center" style="padding:10px 0"><p class="mut">Перевод</p><h1>'+money(q.amt)+'</h1></div>'
  +'<div class="box"><div class="row"><span class="mut">Получатель</span><span>'+(own?'Ваша карта':'Карта Sewer')+' •'+p[1].slice(-4)+'</span></div>'
  +'<div class="row" style="margin-top:12px"><span class="mut">Списание с</span><span>•'+f.num.slice(-4)+' · '+money(f.bal)+'</span></div>'
@@ -1494,7 +1514,7 @@ async function execQr(){var p=pendingQr.p,amt=pendingQr.amt,e=$('#qe2'),f=S.card
   qrInfo={amt:amt}}
  else{if(amt>f.bal){e.textContent='Ошибка: Недостаточно средств';return}
   f.bal=Math.round((f.bal-amt)*100)/100;S.hist.unshift({t:Date.now(),txt:'Оплата по QR •'+p[1].slice(-4),amt:-amt,card:f.num.slice(-4)});
-  var rc='SWRC.'+p[1]+'.'+p[2]+'.'+p[3]+'.'+sig(p[1],p[2],p[3]+'R');S.lastReceipt={payload:rc,amt:amt};qrInfo={amt:amt,receipt:rc}}
+  var rc='SWRC.'+p[1]+'.'+p[2]+'.'+p[3]+'.'+sig(p[1],p[2],p[3]+'R');S.lastReceipt={payload:rc,amt:amt};qrInfo={amt:amt,receipt:rc};addReceipt({title:'Оплата по QR',amt:-amt,card:f.num.slice(-4),to:p[1].slice(-4),qr:rc})}
  S.qrUsed.push(p[3]);S.qrUsed=S.qrUsed.slice(-200);save();pendingQr=null;modal='done';render()}
 function cancelQr(){pendingQr=null;modal=null;render()}
 function takeReceipt(p){var e=$('#se'),a=parseFloat(p[2]);
@@ -1502,7 +1522,7 @@ function takeReceipt(p){var e=$('#se'),a=parseFloat(p[2]);
  var q=S.qrMade[p[3]];if(!q||q.card!==p[1]||q.amt!==a){e.textContent='Ошибка: этот чек не относится к вашим QR-кодам';return}
  if(q.done){e.textContent='Ошибка: этот чек уже принят';return}
  var c=S.cards.filter(function(x){return x.num==p[1]})[0];if(!c){e.textContent='Ошибка: карта не найдена';return}
- q.done=true;c.bal=Math.round((c.bal+a)*100)/100;S.hist.unshift({t:Date.now(),txt:'Получено по QR',amt:a,card:c.num.slice(-4)});save();stopCam();modal='got';qrInfo={amt:a};render()}
+ q.done=true;c.bal=Math.round((c.bal+a)*100)/100;addReceipt({title:'Получено по QR',amt:a,card:c.num.slice(-4)});S.hist.unshift({t:Date.now(),txt:'Получено по QR',amt:a,card:c.num.slice(-4)});save();stopCam();modal='got';qrInfo={amt:a};render()}
 function openReceipt(){qrInfo={amt:S.lastReceipt.amt,receipt:S.lastReceipt.payload};modal='done';render()}
 /* settings */
 var pinMode=null,pinTmp='',pinFirst='';
