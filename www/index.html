@@ -1351,8 +1351,27 @@ function render(){stopT();if(modal!='scan')stopCam();var a=$('#app');
  if(S.mine&&S.mine.on)startTick()}
 function go(t){tab=t;game=null;modal=null;render()}
 /* onboarding */
-function onboard(){return '<div class="main center"><div class="av big">S</div><h1 style="margin-top:16px">Sewer</h1><div style="text-align:left;margin-top:24px"><label class="mut">Как вас зовут?</label><input id="nm" placeholder="Имя" maxlength="20"><label class="mut">Название карты</label><input id="ct" value="Sewer Card" maxlength="20"></div><button class="btn" onclick="first()">Выпустить карту</button></div>'}
+var obImport=false;
+function onboard(){if(obImport)return importForm();return '<div class="main center"><div class="av big">S</div><h1 style="margin-top:16px">Sewer</h1><div style="text-align:left;margin-top:24px"><label class="mut">Как вас зовут?</label><input id="nm" placeholder="Имя" maxlength="20"><label class="mut">Название карты</label><input id="ct" value="Sewer Card" maxlength="20"></div><button class="btn" onclick="first()">Выпустить карту</button><button class="btn sec" style="margin-top:10px" onclick="obImport=true;render()">Добавить существующую карту</button></div>'}
 async function first(){var n=$('#nm').value.trim();if(!n){$('#nm').focus();return}S.name=n;await newCard(n,$('#ct').value.trim()||'Sewer Card');S.sel=0;save();render()}
+function importForm(){return '<div class="main center"><div class="av big">S</div><h1 style="margin-top:16px">Добавить карту</h1><div style="text-align:left;margin-top:24px"><label class="mut">Как вас зовут?</label><input id="nm" placeholder="Имя" maxlength="20"><label class="mut">Номер карты</label><input id="cn" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000"><label class="mut">Срок действия (ММ/ГГ)</label><input id="ce" inputmode="numeric" maxlength="5" placeholder="12/28"><label class="mut">CVV</label><input id="cv" inputmode="numeric" maxlength="3" placeholder="123" type="password"><div id="ie" style="color:#ffd6d6;min-height:20px;margin-top:8px;font-size:15px"></div></div><button class="btn" onclick="importFirst()">Добавить карту</button><button class="btn sec" style="margin-top:10px" onclick="obImport=false;render()">Назад</button></div>'}
+async function importFirst(){
+ var n=$('#nm').value.trim(),num=$('#cn').value.replace(/\D/g,''),ex=$('#ce').value.trim(),cv=$('#cv').value.trim(),e=$('#ie');
+ e.textContent='';
+ if(!n){e.textContent='Введите имя';return}
+ if(num.length!==16){e.textContent='Номер карты: 16 цифр';return}
+ var m=ex.match(/^(\d{2})\/(\d{2})$/);
+ if(!m||+m[1]<1||+m[1]>12){e.textContent='Срок в формате ММ/ГГ';return}
+ var d=new Date();
+ if((2000+ +m[2])*12+(+m[1]-1) < d.getFullYear()*12+d.getMonth()){e.textContent='Срок карты истёк';return}
+ if(!/^\d{3}$/.test(cv)){e.textContent='CVV: 3 цифры';return}
+ if(S.cards.some(function(c){return c.num==num})){e.textContent='Эта карта уже добавлена';return}
+ S.name=n;
+ var c={id:Date.now()+'_'+rnd(999),num:num,title:'Sewer Card',bal:0,exp:m[1]+'/'+m[2],cvv:'***'};
+ S.cards.push(c);S.sel=0;save();obImport=false;
+ if(DB){await regCard(c);subAll()}
+ render();
+}
 /* lock */
 function lockScr(){return '<div class="main center"><div class="av big">S</div><h2>Введите пароль</h2><div class="dots">'+[0,1,2,3].map(function(i){return '<i class="'+(i<pin.length?'f':'')+'"></i>'}).join('')+'</div><div class="err" id="er"></div>'+keypad('lk')+'</div>'}
 function keypad(fn){var b='';[1,2,3,4,5,6,7,8,9,'',0,'⌫'].forEach(function(k){b+=k===''?'<span></span>':'<button onclick="'+fn+'(\''+k+'\')">'+k+'</button>'});return '<div class="pad">'+b+'</div>'}
