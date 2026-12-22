@@ -13,9 +13,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm install
+      - name: Install packages
+        run: npm install --no-audit --no-fund
       - name: Copy QR scanner library
-        run: cp node_modules/jsqr/dist/jsQR.js www/jsQR.min.js
+        run: |
+          JS=$(find node_modules/jsqr -name "jsQR*.js" | head -n 1)
+          echo "jsQR found at: $JS"
+          if [ -z "$JS" ]; then echo "jsQR not found, listing:"; find node_modules/jsqr; exit 1; fi
+          cp "$JS" www/jsQR.min.js
       - run: npx cap add android
       - name: Camera permission
         run: |
